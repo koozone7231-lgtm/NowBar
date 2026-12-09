@@ -360,7 +360,9 @@ public partial class MainWindow : Window
 
     /// <summary>축소 크기: 얼굴 모드는 얼굴에 맞춘 작은 캡슐, 항목 모드는 설정한 너비.</summary>
     private double CompactTargetWidth =>
-        _settings.CompactDisplay == CompactDisplay.Face ? AppSettings.FaceCompactWidth : _settings.CompactWidth;
+        _settings.CompactDisplay == CompactDisplay.Face
+            ? AppSettings.FaceCompactWidth + (_vm.ShowCountdown ? 58 : 0) // 카운트다운 자리
+            : _settings.CompactWidth;
 
     // 확장 크기: 설정이 열려 있으면 설정 패널 크기(더 넓고 높게), 아니면 일반 확장 크기
     private double ExpandedTargetWidth =>
@@ -632,6 +634,9 @@ public partial class MainWindow : Window
                     _hoverWatchdog.Stop();
                 }
                 break;
+            case nameof(MainViewModel.ShowCountdown):
+                if (!_vm.IsExpanded && !_vm.Ask.IsOpen) AnimateIsland(false, _settings.AnimationMs);
+                break;
             case nameof(MainViewModel.IsPinned):
                 if (_vm.IsPinned && _tucked) Untuck(animate: true);
                 if (_vm.IsPinned) _collapseTimer.Stop();
@@ -683,6 +688,9 @@ public partial class MainWindow : Window
                 break;
             case nameof(AppSettings.ShowWorkingGlow):
                 UpdateGlow();
+                break;
+            case nameof(AppSettings.Theme):
+                Face.RefreshStyle(); // 가면 얼굴 켜기/끄기
                 break;
         }
     }

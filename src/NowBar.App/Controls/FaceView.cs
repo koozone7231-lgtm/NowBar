@@ -52,6 +52,9 @@ public sealed class FaceView : FrameworkElement
     private static readonly DependencyProperty BobProperty = Register(nameof(Bob), 0.0);
     private static readonly DependencyProperty NoteProgressProperty = Register(nameof(NoteProgress), 0.0);
     private static readonly DependencyProperty PopProperty = Register(nameof(Pop), 1.0);
+    private static readonly DependencyProperty BreathProperty = Register(nameof(Breath), 1.0);
+    /// <summary>둠스데이 완료 충격파 진행 (1 = 끝남/안 보임이 기본).</summary>
+    private static readonly DependencyProperty WaveProperty = Register(nameof(Wave), 1.0);
 
     private static DependencyProperty Register(string name, double value) =>
         DependencyProperty.Register(name, typeof(double), typeof(FaceView),
@@ -69,6 +72,24 @@ public sealed class FaceView : FrameworkElement
     private double Bob => (double)GetValue(BobProperty);
     private double NoteProgress => (double)GetValue(NoteProgressProperty);
     private double Pop => (double)GetValue(PopProperty);
+    private double Breath => (double)GetValue(BreathProperty);
+    private double Wave => (double)GetValue(WaveProperty);
+
+    /// <summary>
+    /// 가면 얼굴(둠스데이 테마): 쇠가면 틈으로 보이는 가늘고 날카로운 눈이 천천히 숨 쉬듯 빛난다.
+    /// 테마가 "Face.Mask" 리소스로 켠다.
+    /// </summary>
+    private bool IsMask => TryFindResource("Face.Mask") is true;
+
+    /// <summary>테마가 바뀌었을 때 다시 그리고 애니메이션을 맞춘다.</summary>
+    public void RefreshStyle()
+    {
+        RestartAnimations(entering: false);
+        InvalidateVisual();
+    }
+
+    private static bool MaskMood(FaceMood mood) =>
+        mood is FaceMood.Idle or FaceMood.Working or FaceMood.Waiting or FaceMood.LowBattery or FaceMood.Error or FaceMood.Offline;
 
     private readonly DispatcherTimer _blinkTimer;
 
@@ -90,6 +111,19 @@ public sealed class FaceView : FrameworkElement
         StopAll();
         if (!IsVisible) return; // 보이지 않으면 아무것도 돌리지 않는다 (CPU 0)
 
+        // 가면 얼굴: 눈빛이 4초 주기로 천천히 밝아졌다 어두워진다 (낮은 프레임)
+        if (IsMask && MaskMood(Mood))
+        {
+            var breath = new DoubleAnimation(1.0, 0.55, TimeSpan.FromMilliseconds(2000))
+            {
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+            };
+            Timeline.SetDesiredFrameRate(breath, 15);
+            BeginAnimation(BreathProperty, breath);
+        }
+
         switch (Mood)
         {
             case FaceMood.Idle:
@@ -97,8 +131,8 @@ public sealed class FaceView : FrameworkElement
                 break;
 
             case FaceMood.Working:
-                // 읽는 듯이 좌우로 천천히 훑기
-                Loop(GazeXProperty, -4, 4, 1400);
+                // 읽는 듯이 좌우로 천천히 훑기 (가면 얼굴은 움직이지 않고 눈만 가늘게)
+                if (!IsMask) Loop(GazeXProperty, -4, 4, 1400);
                 ScheduleBlink();
                 break;
 
@@ -128,6 +162,25 @@ public sealed class FaceView : FrameworkElement
                     Timeline.SetDesiredFrameRate(draw, 30);
                     SetValue(PopProperty, 0.0);
                     BeginAnimation(PopProperty, draw);
+
+                    if (IsMask)
+                    {
+                        // 둠스데이: 눈에 불이 들어오듯 확 밝아지고, 얼굴에서 에너지 충격파가 한 번 퍼진다
+                        var ignite = new DoubleAnimation(0.2, 1.0, TimeSpan.FromMilliseconds(320))
+                        {
+                            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn },
+                        };
+                        Timeline.SetDesiredFrameRate(ignite, 30);
+                        BeginAnimation(BreathProperty, ignite);
+                        var wave = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(900))
+                        {
+                            BeginTime = TimeSpan.FromMilliseconds(120),
+                            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                        };
+                        Timeline.SetDesiredFrameRate(wave, 30);
+                        SetValue(WaveProperty, 0.0);
+                        BeginAnimation(WaveProperty, wave);
+                    }
                 }
                 break;
 
@@ -170,7 +223,7 @@ public sealed class FaceView : FrameworkElement
     private void StopAll()
     {
         _blinkTimer.Stop();
-        foreach (var dp in new[] { OpennessProperty, GazeXProperty, GazeYProperty, BobProperty, NoteProgressProperty, PopProperty })
+        foreach (var dp in new[] { OpennessProperty, GazeXProperty, GazeYProperty, BobProperty, NoteProgressProperty, PopProperty, BreathProperty, WaveProperty })
         {
             BeginAnimation(dp, null);
             ClearValue(dp);
@@ -242,11 +295,17 @@ public sealed class FaceView : FrameworkElement
         var h = ActualHeight;
         if (w <= 0 || h <= 0) return;
 
-        var eyeBrush = ResBrush("Brush.Text", Brushes.White);
+        var eyeBrush = ResBrush("Brush.FaceEye", ResBrush("Brush.Text", Brushes.White));
         var cy = h / 2 + GazeY + Bob;
         var spacing = 15.0; // 얼굴 중심에서 각 눈까지
         var leftX = w / 2 - spacing + GazeX;
         var rightX = w / 2 + spacing + GazeX;
+
+        if (IsMask)
+        {
+            DrawHoodedFace(dc, eyeBrush, w / 2, cy);
+            return;
+        }
 
         switch (Mood)
         {
@@ -307,6 +366,268 @@ public sealed class FaceView : FrameworkElement
                 DrawOpenEye(dc, eyeBrush, rightX, cy, 17);
                 break;
         }
+    }
+
+    // ── 둠스데이: 후드 쓴 쇠가면 ─────────────────────────
+    /// <summary>
+    /// 가면 얼굴: 후드 속 어둠에서 빛나는 크고 날카로운 눈 틈만 보인다.
+    /// 후드는 캡슐 둥근 가장자리 전체가 맡고(MainWindow의 HoodRim), 상태별 장식(음표·번개·✓·땀)은 눈 오른쪽에 붙는다.
+    /// (특정 캐릭터의 가면을 본뜨지 않은 독자 디자인)
+    /// </summary>
+    private void DrawHoodedFace(DrawingContext dc, Brush eyeBrush, double cx, double cy)
+    {
+        var accent = ResBrush("Brush.Accent", Brushes.LimeGreen);
+
+        // 작업 완료 충격파는 후드 뒤에서 퍼진다
+        if (Mood == FaceMood.Happy && Wave < 0.999)
+        {
+            var p = Wave;
+            dc.PushOpacity(Math.Max(0, 1 - p) * 0.85);
+            dc.DrawEllipse(null, new Pen(accent, 2.4 * (1 - p) + 0.4), new Point(cx, cy), 16 + 34 * p, 11 + 10 * p);
+            dc.Pop();
+        }
+
+
+        // 눈: 상태에 따라 틈의 두께·색
+        var (brush, scale) = Mood switch
+        {
+            FaceMood.Error => (ResBrush("Brush.Danger", Brushes.IndianRed), 1.0),
+            FaceMood.Waiting => (ResBrush("Brush.Warning", Brushes.Orange), 1.45),
+            FaceMood.Working => (eyeBrush, 0.65),          // 집중해서 가늘게
+            FaceMood.LowBattery => (ResBrush("Brush.Warning", Brushes.Orange), 0.5),
+            FaceMood.Strained => (ResBrush("Brush.Warning", Brushes.Orange), 0.55),
+            FaceMood.Offline => (ResBrush("Brush.SubText", Brushes.Gray), 0.45),
+            FaceMood.Happy or FaceMood.Music or FaceMood.Charging => (eyeBrush, 0.8), // 만족스럽게 내려다보는
+            _ => (eyeBrush, 1.0),
+        };
+        // 가면에 조각된 홈(이음선) — 눈보다 먼저 그린다
+        DrawCarvedSeams(dc, cx, cy);
+
+        // 쇠가면에 파낸 눈 틈: 어두운 홈 + 아래 가장자리에 빛 받는 모서리, 그 안에서 눈이 빛난다
+        const double spacing = 12;
+        DrawEyeSlot(dc, cx - spacing, cy, outer: -1);
+        DrawEyeSlot(dc, cx + spacing, cy, outer: 1);
+        dc.PushOpacity(Breath);
+        // 눈 둘레 빛 번짐 (틈 밖으로 새어 나오는 빛) — 눈에만
+        var glow = Mood is FaceMood.Error or FaceMood.Waiting or FaceMood.LowBattery or FaceMood.Strained or FaceMood.Offline ? brush : accent;
+        foreach (var (o, sc, wd) in new[] { (0.16, 2.3, 1.35), (0.28, 1.6, 1.12) })
+        {
+            dc.PushOpacity(o);
+            DrawSlit(dc, glow, cx - spacing + GazeX * 0.3, cy, outer: -1, scale * sc, width: wd);
+            DrawSlit(dc, glow, cx + spacing + GazeX * 0.3, cy, outer: 1, scale * sc, width: wd);
+            dc.Pop();
+        }
+        DrawSlit(dc, brush, cx - spacing + GazeX * 0.3, cy, outer: -1, scale * 0.95, width: 0.9);
+        DrawSlit(dc, brush, cx + spacing + GazeX * 0.3, cy, outer: 1, scale * 0.95, width: 0.9);
+        dc.Pop();
+
+        // 오른쪽 장식
+        switch (Mood)
+        {
+            case FaceMood.Happy: DrawBladeCheck(dc, accent, cx + 26, cy, Pop); break;
+            case FaceMood.Music: DrawNote(dc, cx + 30, cy); break;
+            case FaceMood.Charging: DrawBolt(dc, cx + 32, cy - 1); break;
+            case FaceMood.Strained: DrawSweat(dc, cx + 29, cy); break;
+        }
+    }
+
+    private static readonly Brush SlotBrush = FreezeBrush(new SolidColorBrush(Color.FromRgb(0x05, 0x07, 0x06)));
+    private static readonly Brush SlotBevelBrush = FreezeBrush(new SolidColorBrush(Color.FromArgb(0xB0, 0xA9, 0xB6, 0xAE)));
+    private static readonly Brush SlotShadeBrush = FreezeBrush(new SolidColorBrush(Color.FromArgb(0x90, 0x10, 0x14, 0x12)));
+
+    private static Brush FreezeBrush(Brush brush)
+    {
+        brush.Freeze();
+        return brush;
+    }
+
+    private static readonly Pen GroovePen = FreezePen(new Pen(FreezeBrush(new SolidColorBrush(Color.FromRgb(0x04, 0x06, 0x05))), 1.3)
+        { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round });
+    private static readonly Pen GrooveLightPen = FreezePen(new Pen(FreezeBrush(new SolidColorBrush(Color.FromArgb(0xB0, 0x9A, 0xA8, 0xA0))), 0.9)
+        { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round });
+
+    private static Pen FreezePen(Pen pen)
+    {
+        pen.Freeze();
+        return pen;
+    }
+
+    /// <summary>
+    /// 쇠가면에 조각된 이음선: 이마·턱의 세로선, 가운데로 내려오는 날카로운 눈썹 홈, 각지게 꺾이는 뺨 선, 각진 코. (+ 면 음영)
+    /// 홈마다 어두운 선 아래에 빛을 받는 얇은 선을 깔아 끌로 판 듯한 입체감을 낸다. (독자 디자인)
+    /// </summary>
+    private static void DrawCarvedSeams(DrawingContext dc, double cx, double cy)
+    {
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            // 이마 세로선, 턱 세로선
+            ctx.BeginFigure(new Point(cx, cy - 14.5), false, false);
+            ctx.LineTo(new Point(cx, cy - 9), true, true);
+            ctx.BeginFigure(new Point(cx, cy + 14), false, false); // 턱 세로선 (코 아래로 띄워서)
+            ctx.LineTo(new Point(cx, cy + 17.5), true, true);
+            foreach (var side in new[] { -1, 1 })
+            {
+                // 눈썹 홈: 가운데 쪽이 낮고 바깥으로 올라가는 날카로운 선
+                ctx.BeginFigure(new Point(cx + 3 * side, cy - 6), false, false);
+                ctx.LineTo(new Point(cx + 25 * side, cy - 13.5), true, true);
+                // 뺨 선: 눈꼬리 아래에서 바깥으로 꺾였다가 턱으로 각지게 내려온다
+                ctx.BeginFigure(new Point(cx + 21 * side, cy + 3), false, false);
+                ctx.LineTo(new Point(cx + 25 * side, cy + 10), true, true);
+                ctx.LineTo(new Point(cx + 19.5 * side, cy + 17.5), true, true);
+            }
+            // 코: 콧등 양쪽 직선이 아래에서 각지게 벌어졌다가 코끝 아래로 꺾여 들어온다
+            foreach (var side in new[] { -1, 1 })
+            {
+                ctx.BeginFigure(new Point(cx + 1.6 * side, cy - 4), false, false);
+                ctx.LineTo(new Point(cx + 2.4 * side, cy + 4), true, true);
+                ctx.LineTo(new Point(cx + 5.2 * side, cy + 9), true, true);
+                ctx.LineTo(new Point(cx + 1.8 * side, cy + 10.5), true, true);
+            }
+        }
+        g.Freeze();
+
+        DrawFacets(dc, cx, cy);
+
+        dc.PushTransform(new TranslateTransform(0, 0.9));
+        dc.DrawGeometry(null, GrooveLightPen, g);   // 홈 아래 모서리의 빛
+        dc.Pop();
+        dc.DrawGeometry(null, GroovePen, g);        // 홈
+    }
+
+    private static readonly Brush FacetLightBrush = FreezeBrush(new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)));
+    private static readonly Brush NoseShadeBrush = FreezeBrush(new SolidColorBrush(Color.FromArgb(0x40, 0x00, 0x00, 0x00)));
+
+    /// <summary>뺨 옆면 그늘: 뺨 선 쪽이 가장 어둡고 바깥으로 갈수록 자연스럽게 사라진다 (경계선이 생기지 않게).</summary>
+    private static Brush CheekShade(int side)
+    {
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new Point(side < 0 ? 1 : 0, 0.5),
+            EndPoint = new Point(side < 0 ? 0 : 1, 0.5),
+            GradientStops =
+            {
+                new GradientStop(Color.FromArgb(0x60, 0, 0, 0), 0),
+                new GradientStop(Color.FromArgb(0x30, 0, 0, 0), 0.5),
+                new GradientStop(Color.FromArgb(0x00, 0, 0, 0), 1),
+            },
+        };
+        brush.Freeze();
+        return brush;
+    }
+
+    private static readonly Brush LeftCheekShade = CheekShade(-1);
+    private static readonly Brush RightCheekShade = CheekShade(1);
+
+    /// <summary>
+    /// 각진 면: 눈썹 홈 위 이마 판은 살짝 밝게, 뺨 선 바깥 옆면은 어둡게(바깥으로 옅어짐), 코 한쪽 면에 그늘.
+    /// 모두 후드 안쪽(캡슐 위아래 가장자리 안) 범위에서만 그린다.
+    /// </summary>
+    private static void DrawFacets(DrawingContext dc, double cx, double cy)
+    {
+        const double top = -14.5, bottom = 17.5; // 후드 띠 안쪽 (위 8px·아래 4.5px + 캡슐 테두리)
+        var brow = new StreamGeometry();
+        using (var ctx = brow.Open())
+        {
+            ctx.BeginFigure(new Point(cx - 3, cy - 6), true, true);
+            ctx.LineTo(new Point(cx - 25, cy - 13.5), true, true);
+            ctx.LineTo(new Point(cx - 25, cy + top), true, true);
+            ctx.LineTo(new Point(cx + 25, cy + top), true, true);
+            ctx.LineTo(new Point(cx + 25, cy - 13.5), true, true);
+            ctx.LineTo(new Point(cx + 3, cy - 6), true, true);
+        }
+        brow.Freeze();
+        dc.DrawGeometry(FacetLightBrush, null, brow);
+
+        foreach (var side in new[] { -1, 1 })
+        {
+            var cheek = new StreamGeometry();
+            using (var ctx = cheek.Open())
+            {
+                ctx.BeginFigure(new Point(cx + 23 * side, cy - 2), true, true);
+                ctx.LineTo(new Point(cx + 21 * side, cy + 3), true, true);
+                ctx.LineTo(new Point(cx + 25 * side, cy + 10), true, true);
+                ctx.LineTo(new Point(cx + 19 * side, cy + bottom), true, true);
+                ctx.LineTo(new Point(cx + 44 * side, cy + bottom), true, true);
+                ctx.LineTo(new Point(cx + 44 * side, cy - 2), true, true);
+            }
+            cheek.Freeze();
+            dc.PushTransform(new TranslateTransform(0, 0));
+            dc.DrawGeometry(side < 0 ? LeftCheekShade : RightCheekShade, null, cheek);
+            dc.Pop();
+        }
+
+        var nose = new StreamGeometry();
+        using (var ctx = nose.Open())
+        {
+            ctx.BeginFigure(new Point(cx - 1.6, cy - 4), true, true);
+            ctx.LineTo(new Point(cx - 2.4, cy + 4), true, true);
+            ctx.LineTo(new Point(cx - 5.2, cy + 9), true, true);
+            ctx.LineTo(new Point(cx - 1.8, cy + 10.5), true, true);
+            ctx.LineTo(new Point(cx, cy + 9.5), true, true);
+            ctx.LineTo(new Point(cx, cy - 4), true, true);
+        }
+        nose.Freeze();
+        dc.DrawGeometry(NoseShadeBrush, null, nose);
+    }
+
+    /// <summary>
+    /// 가면에 파낸 눈 틈 하나 (깜빡임·표정과 상관없이 고정된 모양):
+    /// 위쪽 가장자리엔 그늘, 아래쪽 가장자리엔 빛을 받는 얇은 모서리, 안은 깊은 어둠.
+    /// </summary>
+    private static void DrawEyeSlot(DrawingContext dc, double cx, double cy, int outer)
+    {
+        var slot = SlitGeometry(cx, cy, outer, h: 1.6, k: 1.12);
+        dc.PushTransform(new TranslateTransform(0, 1.1));
+        dc.DrawGeometry(SlotBevelBrush, null, slot);   // 아래 모서리의 빛 (아래로 살짝 밀어 가장자리만 보이게)
+        dc.Pop();
+        dc.PushTransform(new TranslateTransform(0, -0.9));
+        dc.DrawGeometry(SlotShadeBrush, null, slot);   // 위 가장자리의 그늘
+        dc.Pop();
+        dc.DrawGeometry(SlotBrush, null, slot);        // 깊은 홈
+    }
+
+    /// <summary>칼날 모양 ✓: 꺾이는 곳은 두껍고 끝은 날카롭다. progress만큼 왼쪽부터 드러난다.</summary>
+    private static void DrawBladeCheck(DrawingContext dc, Brush brush, double x, double cy, double progress)
+    {
+        progress = Math.Clamp(progress, 0, 1);
+        if (progress <= 0.01) return;
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            ctx.BeginFigure(new Point(x - 1.2, cy - 1.6), true, true);   // 짧은 팔 위
+            ctx.LineTo(new Point(x + 3.6, cy + 2.4), true, true);        // 꺾이는 곳 안쪽
+            ctx.LineTo(new Point(x + 13, cy - 7.5), true, true);         // 긴 팔 뾰족한 끝
+            ctx.LineTo(new Point(x + 3.8, cy + 6.2), true, true);        // 꺾이는 곳 바깥 (두꺼운 아래)
+            ctx.LineTo(new Point(x - 2.6, cy + 0.4), true, true);        // 짧은 팔 아래
+        }
+        g.Freeze();
+        dc.PushClip(new RectangleGeometry(new Rect(x - 4, cy - 10, 19 * progress, 20)));
+        dc.DrawGeometry(brush, null, g);
+        dc.Pop();
+    }
+
+    /// <summary>
+    /// 쇠가면 틈 같은 눈 하나: 바깥쪽 끝이 위로 뾰족하게 올라가고 안쪽 끝은 둥글다.
+    /// outer = -1이면 왼쪽 눈(바깥이 왼쪽), 1이면 오른쪽 눈.
+    /// </summary>
+    private void DrawSlit(DrawingContext dc, Brush brush, double cx, double cy, int outer, double scale, double width = 1.0) =>
+        dc.DrawGeometry(brush, null, SlitGeometry(cx, cy, outer, Math.Max(0.15, Openness) * scale, width));
+
+    /// <summary>날카로운 틈 모양 (바깥쪽 끝이 위로 뾰족, 안쪽 끝은 둥금). h = 세로 배율, k = 가로 배율.</summary>
+    private static StreamGeometry SlitGeometry(double cx, double cy, int outer, double h, double k)
+    {
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            ctx.BeginFigure(new Point(cx + 9.5 * k * outer, cy - 3.8 * h), true, true);      // 바깥쪽 뾰족한 끝
+            ctx.LineTo(new Point(cx - 6.5 * k * outer, cy - 1.8 * h), true, true);           // 윗선 → 안쪽 위
+            ctx.QuadraticBezierTo(new Point(cx - 9.5 * k * outer, cy + 0.6 * h),              // 안쪽 둥근 끝
+                new Point(cx - 6.5 * k * outer, cy + 2.8 * h), true, true);
+            ctx.LineTo(new Point(cx + 6.5 * k * outer, cy + 0.9 * h), true, true);           // 아랫선 → 바깥쪽
+        }
+        g.Freeze();
+        return g;
     }
 
     /// <summary>세로로 긴 둥근 눈. 깜빡일 때는 높이만 줄어든다.</summary>

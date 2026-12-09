@@ -204,8 +204,13 @@
                                IsChecked="{Binding Settings.Theme, Converter={StaticResource EnumToBool}, ConverterParameter=Dark}"/>
                   <RadioButton Content="라이트" GroupName="Theme" Style="{StaticResource Input.Radio}"
                                IsChecked="{Binding Settings.Theme, Converter={StaticResource EnumToBool}, ConverterParameter=Light}"/>
+                  <RadioButton Content="둠스데이" GroupName="Theme" Style="{StaticResource Input.Radio}"
+                               ToolTip="종말의 요새 분위기: 쇠빛 검정, 독성 에메랄드(강조색 고정), 금속 테두리, 빛나는 눈"
+                               IsChecked="{Binding Settings.Theme, Converter={StaticResource EnumToBool}, ConverterParameter=Doomsday}"/>
                 </StackPanel>
               </DockPanel>
+              <CheckBox Content="둠스데이 테마에서 개봉 카운트다운 표시 (12월 16일 국내 개봉)" IsChecked="{Binding Settings.ShowReleaseCountdown}"
+                        Style="{StaticResource Input.Check}" Margin="0,0,0,8"/>
               <DockPanel Style="{StaticResource Row}">
                 <TextBlock Text="축소 시 표시" Style="{StaticResource Label}"/>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

@@ -70,8 +70,18 @@ public partial class MainViewModel : ObservableObject
         {
             if (e.PropertyName == nameof(SystemMonitorViewModel.IsStrained)) RaiseFace();
         };
+        // 개봉 카운트다운은 날짜가 바뀔 때만 달라지므로 30분마다 다시 계산
+        _countdownTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMinutes(30),
+        };
+        _countdownTimer.Tick += (_, _) => RaiseCountdown();
+        _countdownTimer.Start();
+
         Settings.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName is nameof(AppSettings.CompactDisplay) or nameof(AppSettings.Theme) or nameof(AppSettings.ShowReleaseCountdown))
+                RaiseCountdown();
             if (e.PropertyName == nameof(AppSettings.CompactDisplay)) OnPropertyChanged(nameof(IsFaceMode));
             if (e.PropertyName == nameof(AppSettings.ShowSystemStatus)) RaiseFace();
         };
@@ -101,6 +111,28 @@ public partial class MainViewModel : ObservableObject
 
     // ── 얼굴 모드 ────────────────────────────────────────
     public bool IsFaceMode => Settings.CompactDisplay == CompactDisplay.Face;
+
+    // ── 둠스데이 개봉 카운트다운 ─────────────────────────
+    private readonly System.Windows.Threading.DispatcherTimer _countdownTimer;
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+
+    public string? CountdownText => ReleaseCountdown.Label(Today);
+    public string CountdownTooltip => ReleaseCountdown.Tooltip(Today);
+
+    /// <summary>둠스데이 테마 + 얼굴 모드 + 설정 켜짐 + 개봉 전/당일일 때만.</summary>
+    public bool ShowCountdown =>
+        IsFaceMode && Settings.Theme == AppTheme.Doomsday && Settings.ShowReleaseCountdown && CountdownText is not null;
+
+    /// <summary>둠스데이 + 얼굴 모드: 축소 캡슐 가장자리가 후드가 된다.</summary>
+    public bool ShowHood => IsFaceMode && Settings.Theme == AppTheme.Doomsday;
+
+    private void RaiseCountdown()
+    {
+        OnPropertyChanged(nameof(ShowHood));
+        OnPropertyChanged(nameof(CountdownText));
+        OnPropertyChanged(nameof(CountdownTooltip));
+        OnPropertyChanged(nameof(ShowCountdown));
+    }
 
     /// <summary>
     /// 우선순위: 응답 필요 → (방금) 충전 시작 → 작업 중 → (방금) 오류 → 배터리 부족 → 오프라인 → 과부하 → 음악 감상 → (방금) 완료 → 평소.

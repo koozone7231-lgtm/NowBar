@@ -70,13 +70,48 @@
         </Grid.RowDefinitions>
 
         <Grid ClipToBounds="True">
+        <!-- 둠스데이: 축소 캡슐의 둥근 가장자리를 두른 얇은 후드 + 안쪽은 회색 쇠가면 (얼굴과 함께 나타나고 사라짐) -->
+        <Border x:Name="HoodRim" IsHitTestVisible="False" Background="{DynamicResource Brush.MaskPlate}"
+                BorderBrush="{DynamicResource Brush.Hood}" BorderThickness="6,8,6,4.5"
+                CornerRadius="{Binding CornerRadius, ElementName=Island}"
+                Opacity="{Binding Opacity, ElementName=CompactPill}">
+          <Border.Style>
+            <Style TargetType="Border">
+              <Setter Property="Visibility" Value="Collapsed"/>
+              <Style.Triggers>
+                <MultiDataTrigger>
+                  <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding ShowHood}" Value="True"/>
+                    <Condition Binding="{Binding Visibility, ElementName=CompactPill}" Value="Visible"/>
+                  </MultiDataTrigger.Conditions>
+                  <Setter Property="Visibility" Value="Visible"/>
+                </MultiDataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Border.Style>
+        </Border>
+
+        <!-- 후드 윤곽: 바깥은 짙은 테, 바로 안쪽에 밝은 민트 빛 선 (어떤 바탕 화면에서도 또렷하게) -->
+        <Border IsHitTestVisible="False" BorderBrush="{DynamicResource Brush.HoodOutline}" BorderThickness="1"
+                CornerRadius="{Binding CornerRadius, ElementName=Island}"
+                Opacity="{Binding Opacity, ElementName=CompactPill}" Visibility="{Binding Visibility, ElementName=HoodRim}">
+          <Border BorderBrush="{DynamicResource Brush.HoodHighlight}" BorderThickness="1.5" CornerRadius="19"/>
+        </Border>
+
         <!-- ── 축소 상태: 얼굴(기본) 또는 선택된 항목 하나 ── -->
         <Button x:Name="CompactPill" Style="{StaticResource Button.Bare}" Command="{Binding ExpandCommand}"
                 AutomationProperties.Name="NowBar 펼치기" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
           <Grid>
           <!-- 얼굴 모드: 눈만 있는 얼굴이 상태를 표정으로 보여준다 -->
-          <c:FaceView x:Name="Face" Mood="{Binding FaceMood}" ToolTip="{Binding FaceStatusText}"
-                      Visibility="{Binding IsFaceMode, Converter={StaticResource BoolToVis}}"/>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Visibility="{Binding IsFaceMode, Converter={StaticResource BoolToVis}}">
+            <c:FaceView x:Name="Face" Mood="{Binding FaceMood}" ToolTip="{Binding FaceStatusText}" Effect="{DynamicResource Effect.FaceGlow}"/>
+            <!-- 둠스데이 테마: 개봉 카운트다운 -->
+            <TextBlock Text="{Binding CountdownText}" ToolTip="{Binding CountdownTooltip}" Margin="7,0,0,0"
+                       FontSize="13" FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center"
+                       Effect="{DynamicResource Effect.TextGlow}"
+                       Visibility="{Binding ShowCountdown, Converter={StaticResource BoolToVis}}"/>
+          </StackPanel>
           <Grid Visibility="{Binding IsFaceMode, Converter={StaticResource InvBoolToVis}}">
             <StackPanel Orientation="Horizontal" Visibility="{Binding IsWeatherSelected, Converter={StaticResource BoolToVis}}">
               <c:Icon Kind="{Binding Weather.IconKind}" Width="16" Height="16" Foreground="{DynamicResource Brush.Weather}" VerticalAlignment="Center"/>

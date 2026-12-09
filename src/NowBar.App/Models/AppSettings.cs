@@ -2,7 +2,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace NowBar.App.Models;
 
-public enum AppTheme { Dark, Light }
+/// <summary>테마: 다크 · 라이트 · 둠스데이(녹색 기운 쇠빛 검정 + 독성 에메랄드).</summary>
+public enum AppTheme { Dark, Light, Doomsday }
 
 public enum NowBarTab { Weather, Music, AI, Tools }
 
@@ -53,6 +54,8 @@ public partial class AppSettings : ObservableObject
 
     // ── 디자인 ────────────────────────────────────────────
     [ObservableProperty] private AppTheme _theme = AppTheme.Dark;
+    /// <summary>둠스데이 테마에서 축소 캡슐 얼굴 옆에 개봉 카운트다운(D-n) 표시.</summary>
+    [ObservableProperty] private bool _showReleaseCountdown = true;
     [ObservableProperty] private double _backgroundOpacity = 0.94;
     [ObservableProperty] private string _accentColor = "#1ED760";
     [ObservableProperty] private double _cornerRadius = 20;
